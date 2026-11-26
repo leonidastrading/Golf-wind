@@ -600,18 +600,30 @@
   }
 
   let drag = null; // {what: "me"|"tgt"|"tap", x0, y0, moved}
-  function onPointerDown(ev) {
-    if (!view || !view.bounds) return;
-    const loc = svgPoint(ev);
+  // Which handle (if any) is under a screen point: "me", "tgt" or "tap".
+  function hitTest(pt) {
+    if (!view || !view.bounds) return null;
+    const loc = svgPoint(pt);
     const hit = 26 * view.k;
     const dMe = Math.hypot(loc.x - view.meP[0], loc.y - view.meP[1]);
     const dT = Math.hypot(loc.x - view.tP[0], loc.y - view.tP[1]);
-    let what = "tap";
-    if (dMe < hit && dMe <= dT) what = "me";
-    else if (dT < hit) what = "tgt";
+    if (dMe < hit && dMe <= dT) return "me";
+    if (dT < hit) return "tgt";
+    return "tap";
+  }
+  function onPointerDown(ev) {
+    const what = hitTest(ev);
+    if (!what) return;
     drag = { what, x0: ev.clientX, y0: ev.clientY, moved: false, id: ev.pointerId };
-    $("holeSvg").setPointerCapture(ev.pointerId);
-    ev.preventDefault();
+    // Only capture the finger when it grabbed the ball or ring; otherwise let the page scroll.
+    if (what !== "tap") $("holeSvg").setPointerCapture(ev.pointerId);
+  }
+  // iOS: block page scrolling only for touches that start on the ball or the ring.
+  function onTouchStart(ev) {
+    if (ev.touches.length === 1 && hitTest(ev.touches[0]) !== "tap" && hitTest(ev.touches[0])) ev.preventDefault();
+  }
+  function onTouchMove(ev) {
+    if (drag && drag.what !== "tap") ev.preventDefault();
   }
   function onPointerMove(ev) {
     if (!drag || ev.pointerId !== drag.id) return;
@@ -647,6 +659,8 @@
     svg.addEventListener("pointermove", onPointerMove);
     svg.addEventListener("pointerup", onPointerUp);
     svg.addEventListener("pointercancel", () => { drag = null; });
+    svg.addEventListener("touchstart", onTouchStart, { passive: false });
+    svg.addEventListener("touchmove", onTouchMove, { passive: false });
     $("satBtn").addEventListener("click", () => { S.sat = !S.sat; savePref("sat", S.sat); render(); });
     renderClubs();
     await loadCourse();

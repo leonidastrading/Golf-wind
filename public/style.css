@@ -110,7 +110,7 @@ footer { display: grid; gap: 4px; font-size: 11px; color: var(--muted); text-ali
 .pos-label { font-size: 13px; color: var(--muted); }
 .map-btns { flex-wrap: wrap; justify-content: flex-end; }
 .map-wrap { display: grid; grid-template-columns: 1fr 112px; gap: 8px; margin-top: 8px; }
-.hole-svg { touch-action: none; user-select: none; -webkit-user-select: none; }
+.hole-svg { touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; }
 .hole-svg .leg { fill: #fff; font-weight: 800; paint-order: stroke; stroke: rgba(0,0,0,.7); }
 .hole-svg .tgt { fill: none; stroke: #ff9f1a; }
 .hole-svg .tgt-outer { fill: rgba(255,255,255,.18); stroke: #fff; }
