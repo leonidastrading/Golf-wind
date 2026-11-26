@@ -22,9 +22,9 @@
   const BALL_PCT_PER_10F_HOT = 0.5;
 
   const DEFAULT_CLUBS = [
-    ["Driver", 230], ["3 Wood", 210], ["5 Wood", 195], ["Hybrid", 185],
+    ["Driver", 230], ["3 Wood", 210], ["5 Wood", 195], ["Hybrid", 185], ["4 Iron", 182],
     ["5 Iron", 175], ["6 Iron", 165], ["7 Iron", 155], ["8 Iron", 145],
-    ["9 Iron", 135], ["PW", 125], ["GW", 110], ["SW", 95], ["LW", 75],
+    ["9 Iron", 135], ["PW", 125], ["GW 1", 112], ["GW 2", 102], ["SW", 92], ["LW", 75],
   ];
 
   // ---------- state ----------
@@ -259,7 +259,13 @@
   function loadClubs() {
     try {
       const v = JSON.parse(localStorage.getItem("clubs") || "null");
-      if (Array.isArray(v) && v.length) return v;
+      if (Array.isArray(v) && v.length) {
+        // Keep saved distances; add any clubs introduced since (e.g. 4 Iron, GW 2) in bag order.
+        const saved = new Map(v.map(([n, d]) => [n === "GW" ? "GW 1" : n, d]));
+        const merged = DEFAULT_CLUBS.map(([n, d]) => [n, saved.has(n) ? saved.get(n) : d]);
+        for (const [n, d] of saved) if (!merged.some((c) => c[0] === n)) merged.push([n, d]);
+        return merged;
+      }
     } catch (e) { /* ignore */ }
     return DEFAULT_CLUBS.map((c) => c.slice());
   }
