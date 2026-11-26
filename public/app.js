@@ -589,7 +589,7 @@
     }
     function spawn(p, anywhere) {
       p.x = Math.random() * w; p.y = Math.random() * h;
-      p.life = 0; p.max = 60 + Math.random() * 90; // frames
+      p.life = 0; p.max = 100 + Math.random() * 120; // frames
       p.k = 0.75 + Math.random() * 0.5; // per-streak speed variation
       if (!anywhere) p.life = 0;
       return p;
@@ -605,15 +605,15 @@
       const ux = Math.sin(rad(angle)), uy = -Math.cos(rad(angle));
       // gusty pulse between average wind and gusts
       const pulse = speed + (Math.max(gust, speed) - speed) * (0.5 + 0.5 * Math.sin(ts / 900));
-      const base = 0.22 * pulse; // px per frame per mph-ish
+      const base = 0.11 * pulse; // px per frame per mph-ish
       ctx.lineCap = "round";
       for (const p of parts) {
         const v = base * p.k * dt;
         p.x += ux * v; p.y += uy * v; p.life += dt;
         if (p.life > p.max || p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40) { spawn(p); continue; }
         const fade = Math.min(1, p.life / 15, (p.max - p.life) / 15);
-        const len = 6 + base * p.k * 9;
-        ctx.strokeStyle = `rgba(235,245,255,${(0.45 * fade).toFixed(3)})`;
+        const len = 8 + base * p.k * 14;
+        ctx.strokeStyle = `rgba(150,205,255,${(0.55 * fade).toFixed(3)})`;
         ctx.lineWidth = 1.4;
         ctx.beginPath();
         ctx.moveTo(p.x - ux * len, p.y - uy * len);
