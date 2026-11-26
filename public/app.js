@@ -408,7 +408,7 @@
     if (document.activeElement !== di) di.value = Math.round(tgtYds);
     di.classList.toggle("rf", rf);
     $("rfClear").classList.toggle("hidden", !rf);
-    $("rfHint").textContent = rf ? `GPS says ${Math.round(gpsYds)}` : "Tap number to enter rangefinder yds";
+    $("rfHint").textContent = rf ? `GPS says ${Math.round(gpsYds)}` : "Tap to enter rangefinder yds";
     const gd = greenDepth(me, h);
     $("distFront").textContent = Math.max(0, Math.round(gd.front));
     $("distMid").textContent = Math.round(distM(me, h.pin) * YD);
