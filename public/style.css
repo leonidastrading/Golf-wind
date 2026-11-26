@@ -44,7 +44,7 @@ h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
 
 .distance { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .plays { border-left: 1px solid var(--line); padding-left: 12px; }
-.fb { display: flex; gap: 12px; font-size: 14px; color: var(--muted); margin-top: 4px; }
+.fb { display: flex; flex-wrap: wrap; gap: 6px; font-size: 13px; color: var(--muted); margin-top: 4px; }
 .fb b { color: var(--text); font-variant-numeric: tabular-nums; }
 .pct { font-size: 15px; font-weight: 700; margin-top: 4px; }
 .pct.up { color: var(--head); } .pct.down { color: var(--tail); }
@@ -104,3 +104,24 @@ footer { display: grid; gap: 4px; font-size: 11px; color: var(--muted); text-ali
 }
 .hole-svg .grn-outline { fill: rgba(111,207,127,.18); stroke: #b6ffbf; }
 .map-btns { display: flex; gap: 6px; }
+
+/* --- hole map with yardage column --- */
+.hidden { display: none !important; }
+.pos-label { font-size: 13px; color: var(--muted); }
+.map-btns { flex-wrap: wrap; justify-content: flex-end; }
+.map-wrap { display: grid; grid-template-columns: 1fr 112px; gap: 8px; margin-top: 8px; }
+.hole-svg { touch-action: none; user-select: none; -webkit-user-select: none; }
+.hole-svg .leg { fill: #fff; font-weight: 800; paint-order: stroke; stroke: rgba(0,0,0,.7); }
+.hole-svg .tgt { fill: none; stroke: #ff9f1a; }
+.hole-svg .tgt-outer { fill: rgba(255,255,255,.18); stroke: #fff; }
+.hazards { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 62vh; }
+.hz { background: var(--card2); border-radius: 10px; padding: 6px 8px; text-align: right; }
+.hz-name { font-size: 11px; font-weight: 700; color: var(--muted); line-height: 1.2; }
+.hz-num { font-size: 26px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.hz-sub { display: flex; flex-direction: column; font-size: 10px; color: var(--muted); }
+.hz-pl { color: var(--accent); }
+.hz-green .hz-name, .hz-green .hz-num { color: var(--green); }
+@media (max-width: 420px) {
+  .map-wrap { grid-template-columns: 1fr 96px; }
+  .hz-num { font-size: 22px; }
+}

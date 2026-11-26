@@ -31,7 +31,7 @@
       <div class="dist-main">
         <div class="label" id="targetLabel">To green center</div>
         <div class="big"><span id="distCenter">–</span><small>yds</small></div>
-        <div class="fb"><span>Front <b id="distFront">–</b></span><span>Back <b id="distBack">–</b></span></div>
+        <div class="fb"><span>Green</span><span>F <b id="distFront">–</b></span><span>C <b id="distMid">–</b></span><span>B <b id="distBack">–</b></span></div>
       </div>
       <div class="plays">
         <div class="label">Plays like</div>
@@ -39,6 +39,22 @@
         <div class="pct" id="pctTotal">–</div>
         <div class="club" id="clubSuggest"></div>
       </div>
+    </section>
+
+    <section class="card map">
+      <div class="map-head">
+        <span class="pos-label" id="posLabel">Position: GPS</span>
+        <div class="map-btns">
+          <button id="gpsPosBtn" class="pill hidden">Use GPS</button>
+          <button id="resetTarget" class="pill hidden">Reset target</button>
+          <button id="satBtn" class="pill">Satellite</button>
+        </div>
+      </div>
+      <div class="map-wrap">
+        <svg id="holeSvg" class="hole-svg" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="hazards" class="hazards"></div>
+      </div>
+      <p class="hint">Drag the blue ball to place yourself anywhere on the hole. Drag the ring (or tap) to move your target.</p>
     </section>
 
     <section class="card wind">
@@ -65,30 +81,23 @@
     </section>
 
     <section class="card breakdown">
-      <h2>Yardage adjustment</h2>
+      <h2>Yardage adjustment <span class="sub">vs. a calm 75°F summer day</span></h2>
       <table>
         <tbody>
           <tr><td>Head / tail wind <span class="sub" id="bWindTxt"></span></td><td id="bWind">–</td></tr>
-          <tr><td>Air density <span class="sub">temp, humidity, pressure</span></td><td id="bAir">–</td></tr>
+          <tr><td>Temperature <span class="sub" id="bTempTxt"></span></td><td id="bTemp">–</td></tr>
+          <tr><td>Humidity <span class="sub" id="bHumTxt"></span></td><td id="bHum">–</td></tr>
+          <tr><td>Air pressure <span class="sub" id="bPresTxt"></span></td><td id="bPres">–</td></tr>
           <tr class="total"><td>Total</td><td id="bTotal">–</td></tr>
         </tbody>
       </table>
       <div class="aim" id="aimTxt">–</div>
     </section>
 
-    <section class="card map">
-      <div class="map-head">
-        <h2>Hole view</h2>
-        <div class="map-btns"><button id="satBtn" class="pill">Satellite</button> <button id="resetTarget" class="pill">Target: green</button></div>
-      </div>
-      <svg id="holeSvg" class="hole-svg" preserveAspectRatio="xMidYMid meet"></svg>
-      <p class="hint">Tap the hole map to set a layup target. Map is rotated tee → green.</p>
-    </section>
-
     <section class="card">
       <details>
         <summary>My club distances</summary>
-        <p class="hint">Your normal carry on a calm 70°F day. Saved on this device.</p>
+        <p class="hint">Your normal carry on a calm 75°F summer day. Saved on this device.</p>
         <div id="clubs" class="clubs"></div>
       </details>
     </section>

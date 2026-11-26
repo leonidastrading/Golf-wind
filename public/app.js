@@ -13,8 +13,13 @@
   const CROSS_DRIFT_YDS = 0.8; // yards of drift per mph of crosswind per 150 yds
   // Ball flight distance changes ~0.65% for each 1% change in air density
   const DENSITY_SENSITIVITY = 0.65;
-  const REF_TEMP_F = 70;
+  // Baseline = an ideal summer day: 75°F, 50% humidity, normal pressure for the course's elevation.
+  const REF_TEMP_F = 75;
   const REF_RH = 50;
+  // Cold ball / body: on top of thinner-or-thicker air, a cold ball is less lively and you swing slower.
+  // ~1% per 10°F below baseline; hot days help only half as much.
+  const BALL_PCT_PER_10F_COLD = 1.0;
+  const BALL_PCT_PER_10F_HOT = 0.5;
 
   const DEFAULT_CLUBS = [
     ["Driver", 230], ["3 Wood", 210], ["5 Wood", 195], ["Hybrid", 185],
@@ -28,7 +33,8 @@
     hole: 0, // index
     auto: true,
     me: null, // {lat, lon, acc}
-    target: null, // custom [lat, lon] or null => green center
+    target: null, // custom [lat, lon] or null => auto layup target / green
+    pos: null, // position placed by hand on the map, overrides GPS
     wx: null,
     clubs: loadClubs(),
     sat: loadPref("sat", true),
@@ -101,6 +107,8 @@
     return 1013.25 * Math.pow(1 - 2.25577e-5 * elevM, 5.25588);
   }
 
+  const pRefFor = (w) => stdPressureAt(w.elev);
+
   /** Returns adjustment info for a shot of `yards` toward bearing `shotBrg`. */
   function adjust(yards, shotBrg) {
     const w = S.wx;
@@ -111,14 +119,22 @@
     const cross = w.speed * Math.sin(rel); // + pushes ball right
     const windPct = along < 0 ? -along * HEAD_PCT_PER_MPH : -along * TAIL_PCT_PER_MPH;
 
-    const rho = airDensity(w.temp, w.rh, w.pressure);
-    const rhoRef = airDensity(REF_TEMP_F, REF_RH, stdPressureAt(w.elev));
-    const airPct = DENSITY_SENSITIVITY * (rho / rhoRef - 1) * 100;
+    // Air density effect, split into its parts (each measured against the summer baseline).
+    const pRef = stdPressureAt(w.elev);
+    const rhoRef = airDensity(REF_TEMP_F, REF_RH, pRef);
+    const dens = (t, rh, p) => DENSITY_SENSITIVITY * (airDensity(t, rh, p) / rhoRef - 1) * 100;
+    const airPct = dens(w.temp, w.rh, w.pressure);
+    const tempAirPct = dens(w.temp, REF_RH, pRef);
+    const humPct = dens(REF_TEMP_F, w.rh, pRef);
+    const presPct = airPct - tempAirPct - humPct; // remainder (pressure + interaction)
+    const dT = REF_TEMP_F - w.temp; // + when colder than baseline
+    const ballPct = dT > 0 ? (dT / 10) * BALL_PCT_PER_10F_COLD : (dT / 10) * BALL_PCT_PER_10F_HOT;
+    const tempPct = tempAirPct + ballPct;
 
-    const totalPct = windPct + airPct;
+    const totalPct = windPct + tempPct + humPct + presPct;
     const plays = yards * (1 + totalPct / 100);
     const drift = cross * CROSS_DRIFT_YDS * (yards / 150);
-    return { along, cross, windPct, airPct, totalPct, plays, drift };
+    return { along, cross, windPct, tempPct, humPct, presPct, totalPct, plays, drift };
   }
 
   // ---------- data ----------
@@ -233,7 +249,7 @@
   function setHole(i, manual) {
     const n = S.course.holes.length;
     i = ((i % n) + n) % n;
-    if (i !== S.hole) S.target = null;
+    if (i !== S.hole) { S.target = null; S.pos = null; }
     S.hole = i;
     if (manual) S.auto = false;
     render();
@@ -278,7 +294,66 @@
 
   // ---------- rendering ----------
   function playerPos(h) {
+    if (S.pos) return S.pos;
     return onCourse() ? [S.me.lat, S.me.lon] : h.tee;
+  }
+
+  // Hole centerline densified into ~3 m steps (cached per hole).
+  function densePath(h) {
+    if (h._dense) return h._dense;
+    const out = [h.path[0]];
+    for (let i = 0; i < h.path.length - 1; i++) {
+      const a = h.path[i], b = h.path[i + 1];
+      const steps = Math.max(1, Math.ceil(distM(a, b) / 3));
+      for (let s = 1; s <= steps; s++) out.push([a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps]);
+    }
+    return (h._dense = out);
+  }
+
+  // Default layup target: a point on the centerline ahead of the player (like a GPS app's "middle" ring).
+  function autoTarget(h, me) {
+    const remaining = distM(me, h.pin) * YD;
+    if (remaining <= 260) return h.pin;
+    const want = Math.min(250, Math.max(remaining / 2, remaining - 220)) / YD; // meters
+    const pts = densePath(h);
+    let start = 0, best = Infinity;
+    pts.forEach((p, i) => { const d = distM(me, p); if (d < best) { best = d; start = i; } });
+    for (let i = start; i < pts.length; i++) {
+      if (distM(me, pts[i]) >= want && distM(pts[i], h.pin) < distM(me, h.pin)) return pts[i];
+    }
+    return h.pin;
+  }
+
+  // Bunkers / water along this hole with front + carry distances from the player.
+  function hazards(h, me) {
+    const c = S.course;
+    const list = [];
+    const toPinBrg = rad(bearing(me, h.pin));
+    const fwd = [Math.sin(toPinBrg), Math.cos(toPinBrg)];
+    const pinCarry = distM(me, h.pin);
+    const add = (g, kind) => {
+      const ctr = centroid(g);
+      if (distToPath(ctr, h.path) > 45) return;
+      const cxy = toXY(ctr, me);
+      const ahead = cxy[0] * fwd[0] + cxy[1] * fwd[1];
+      if (ahead < 5 || ahead > pinCarry + 40) return;
+      let front = Infinity, carry = 0;
+      for (const p of g) { const d = distM(me, p); front = Math.min(front, d); carry = Math.max(carry, d); }
+      // side relative to the hole centerline at the nearest point
+      const pts = densePath(h);
+      let k = 0, bd = Infinity;
+      pts.forEach((p, i) => { const d = distM(ctr, p); if (d < bd) { bd = d; k = i; } });
+      const a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)];
+      const ab = toXY(b, a), ac = toXY(ctr, a);
+      const cross = ab[0] * ac[1] - ab[1] * ac[0]; // >0 => left
+      const greenside = distM(ctr, h.pin) < 40;
+      const side = bd < 6 ? "C" : cross > 0 ? "L" : "R";
+      const name = `${greenside ? "Greenside " : ""}${side === "C" ? "" : side + " "}${kind}`;
+      list.push({ name, front: front * YD, carry: carry * YD, brg: bearing(me, ctr), kind });
+    };
+    c.bunkers.forEach((g) => add(g, "Bunker"));
+    c.water.forEach((g) => add(g, "Water"));
+    return list.sort((x, y) => y.carry - x.carry);
   }
 
   function greenDepth(from, h) {
@@ -314,17 +389,22 @@
     }
 
     const me = playerPos(h);
-    const tgt = S.target || h.pin;
+    const tgt = S.target || autoTarget(h, me);
+    const tgtIsPin = tgt === h.pin;
     const tgtYds = distM(me, tgt) * YD;
     const shotBrg = bearing(me, tgt);
 
-    $("targetLabel").textContent = S.target ? "To target" : "To green center";
+    $("targetLabel").textContent = tgtIsPin ? "To green center" : "To target";
     $("distCenter").textContent = Math.round(tgtYds);
     const gd = greenDepth(me, h);
     $("distFront").textContent = Math.max(0, Math.round(gd.front));
+    $("distMid").textContent = Math.round(distM(me, h.pin) * YD);
     $("distBack").textContent = Math.max(0, Math.round(gd.back));
-    $("resetTarget").textContent = S.target ? "Reset to green" : "Target: green";
+    $("resetTarget").classList.toggle("hidden", !S.target);
+    $("gpsPosBtn").classList.toggle("hidden", !S.pos);
+    $("posLabel").textContent = S.pos ? "Position: placed on map" : onCourse() ? "Position: GPS" : "Position: tee";
     $("satBtn").classList.toggle("on", S.sat);
+    renderHazards(h, me);
 
     const w = S.wx;
     if (w) {
@@ -359,7 +439,12 @@
 
       $("bWind").textContent = fmtPct(a.windPct);
       $("bWindTxt").textContent = absAlong < 1 ? "negligible" : `${Math.round(absAlong)} mph ${a.along < 0 ? "headwind" : "tailwind"}`;
-      $("bAir").textContent = fmtPct(a.airPct);
+      $("bTemp").textContent = fmtPct(a.tempPct);
+      $("bTempTxt").textContent = `${Math.round(w.temp)}°F vs ${REF_TEMP_F}°F — air density + ball/body`;
+      $("bHum").textContent = fmtPct(a.humPct);
+      $("bHumTxt").textContent = `${Math.round(w.rh)}% vs ${REF_RH}% (humid air is thinner)`;
+      $("bPres").textContent = fmtPct(a.presPct);
+      $("bPresTxt").textContent = `${(w.pressure * 0.02953).toFixed(2)} vs ${(pRefFor(w) * 0.02953).toFixed(2)} inHg normal here`;
       $("bTotal").textContent = `${fmtPct(a.totalPct)} → ${Math.round(a.plays)} yds`;
       const dr = Math.abs(a.drift);
       $("aimTxt").textContent = dr < 2
@@ -368,6 +453,19 @@
     }
 
     drawHole(h, me, tgt);
+  }
+
+  function renderHazards(h, me) {
+    const box = $("hazards");
+    const rows = [[`Green center`, distM(me, h.pin) * YD, null, bearing(me, h.pin), true]]
+      .concat(hazards(h, me).map((z) => [z.name, z.carry, z.front, z.brg, false]));
+    box.innerHTML = rows.map(([name, carry, front, brg, isGreen]) => {
+      const a = S.wx ? adjust(carry, brg) : null;
+      const pl = a ? `<span class="hz-pl">plays ${Math.round(a.plays)}</span>` : "";
+      const fr = front != null ? `<span class="hz-front">front ${Math.round(front)}</span>` : "";
+      return `<div class="hz${isGreen ? " hz-green" : ""}"><div class="hz-name">${name}${isGreen ? "" : " carry"}</div>` +
+        `<div class="hz-sub">${fr}${pl}</div><div class="hz-num">${Math.round(carry)}</div></div>`;
+    }).join("");
   }
 
   // ---------- hole map (SVG, rotated so the hole plays "up") ----------
@@ -387,8 +485,8 @@
     // bounds: hole path + green + player (if near)
     const pts = h.path.concat(h.green).map(proj);
     const meP = proj(me);
-    const meNear = distToPath(me, h.path) < 250;
-    if (meNear) pts.push(meP);
+    // only a real GPS fix widens the view; a position placed by hand stays inside the hole view
+    if (!S.pos && distToPath(me, h.path) < 250) pts.push(meP);
     let minX = Math.min(...pts.map((p) => p[0])), maxX = Math.max(...pts.map((p) => p[0]));
     let minY = Math.min(...pts.map((p) => p[1])), maxY = Math.max(...pts.map((p) => p[1]));
     const len = maxY - minY;
@@ -418,22 +516,33 @@
 
     const tP = proj(tgt);
     const pinP = proj(h.pin);
-    const startP = meP;
-    s += `<line class="shot" style="stroke-width:${1.6 * k}" x1="${startP[0]}" y1="${startP[1]}" x2="${tP[0]}" y2="${tP[1]}"/>`;
-    if (S.target) {
-      s += `<line class="shot" style="stroke-width:${1.2 * k};stroke-dasharray:${4 * k} ${4 * k}" x1="${tP[0]}" y1="${tP[1]}" x2="${pinP[0]}" y2="${pinP[1]}"/>`;
-      s += `<circle class="tgt" style="stroke-width:${2.5 * k}" cx="${tP[0]}" cy="${tP[1]}" r="${7 * k}"/>`;
-      const toPin = Math.round(distM(tgt, h.pin) * YD);
-      s += `<text class="lbl" style="font-size:${13 * k}px;stroke-width:${3 * k}" x="${tP[0] + 10 * k}" y="${tP[1] + 4 * k}">${Math.round(distM(me, tgt) * YD)} · ${toPin} to pin</text>`;
-    }
+    const tgtIsPin = tgt === h.pin;
+    const leg = (a, b, yds) => {
+      s += `<line class="shot" style="stroke-width:${1.8 * k}" x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}"/>`;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 45 * k) return;
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      s += `<text class="leg" text-anchor="middle" dominant-baseline="middle" style="font-size:${30 * k}px;stroke-width:${5 * k}" x="${mx}" y="${my}">${Math.round(yds)}</text>`;
+    };
+    leg(meP, tP, distM(me, tgt) * YD);
+    if (!tgtIsPin) leg(tP, pinP, distM(tgt, h.pin) * YD);
+
     // flag
     s += `<line class="flag" style="stroke-width:${1.5 * k}" x1="${pinP[0]}" y1="${pinP[1]}" x2="${pinP[0]}" y2="${pinP[1] - 18 * k}"/>`;
     s += `<polygon class="flagc" points="${pinP[0]},${pinP[1] - 18 * k} ${pinP[0] + 11 * k},${pinP[1] - 14.5 * k} ${pinP[0]},${pinP[1] - 11 * k}"/>`;
 
-    // player
-    if (onCourse()) {
-      s += `<circle class="me" style="stroke-width:${2 * k}" cx="${meP[0]}" cy="${meP[1]}" r="${6 * k}"/>`;
+    // target ring (draggable)
+    {
+      s += `<circle class="tgt-outer" style="stroke-width:${3 * k}" cx="${tP[0]}" cy="${tP[1]}" r="${17 * k}"/>`;
+      s += `<circle class="tgt" style="stroke-width:${2.5 * k}" cx="${tP[0]}" cy="${tP[1]}" r="${13 * k}"/>`;
+      s += `<circle fill="#000" cx="${tP[0]}" cy="${tP[1]}" r="${1.6 * k}"/>`;
     }
+
+    // player / ball (draggable)
+    s += `<circle class="me" style="stroke-width:${2.5 * k}" cx="${meP[0]}" cy="${meP[1]}" r="${8 * k}"/>`;
+    view.k = k;
+    view.meP = meP;
+    view.tP = tP;
+    view.bounds = [minX, minY, maxX, maxY];
 
     // wind arrow in map corner
     if (S.wx && S.wx.speed >= 1) {
@@ -475,17 +584,55 @@
     return out;
   }
 
-  function onMapTap(ev) {
-    if (!view) return;
+  // ---------- map interaction: drag the ball or the target ring, tap to move the target ----------
+  function svgPoint(ev) {
     const svg = $("holeSvg");
     const pt = svg.createSVGPoint();
     pt.x = ev.clientX; pt.y = ev.clientY;
     const loc = pt.matrixTransform(svg.getScreenCTM().inverse());
+    const [minX, minY, maxX, maxY] = view.bounds;
+    return { x: Math.min(maxX, Math.max(minX, loc.x)), y: Math.min(maxY, Math.max(minY, loc.y)) };
+  }
+  function svgToLatLon(loc) {
     const { f, r, origin } = view;
     // invert projection: x = xy·r, -y = xy·f  =>  xy = x*r + (-y)*f
-    const xy = [loc.x * r[0] - loc.y * f[0], loc.x * r[1] - loc.y * f[1]];
-    S.target = fromXY(xy, origin);
+    return fromXY([loc.x * r[0] - loc.y * f[0], loc.x * r[1] - loc.y * f[1]], origin);
+  }
+
+  let drag = null; // {what: "me"|"tgt"|"tap", x0, y0, moved}
+  function onPointerDown(ev) {
+    if (!view || !view.bounds) return;
+    const loc = svgPoint(ev);
+    const hit = 26 * view.k;
+    const dMe = Math.hypot(loc.x - view.meP[0], loc.y - view.meP[1]);
+    const dT = Math.hypot(loc.x - view.tP[0], loc.y - view.tP[1]);
+    let what = "tap";
+    if (dMe < hit && dMe <= dT) what = "me";
+    else if (dT < hit) what = "tgt";
+    drag = { what, x0: ev.clientX, y0: ev.clientY, moved: false, id: ev.pointerId };
+    $("holeSvg").setPointerCapture(ev.pointerId);
+    ev.preventDefault();
+  }
+  function onPointerMove(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(ev.clientX - drag.x0, ev.clientY - drag.y0) < 6) return;
+    drag.moved = true;
+    if (drag.what === "tap") return;
+    const ll = svgToLatLon(svgPoint(ev));
+    if (drag.what === "me") S.pos = ll; else S.target = ll;
+    scheduleRender();
+  }
+  function onPointerUp(ev) {
+    if (!drag || ev.pointerId !== drag.id) return;
+    if (!drag.moved && drag.what === "tap") S.target = svgToLatLon(svgPoint(ev));
+    drag = null;
     render();
+  }
+  let rafPending = false;
+  function scheduleRender() {
+    if (rafPending) return;
+    rafPending = true;
+    requestAnimationFrame(() => { rafPending = false; render(); });
   }
 
   // ---------- init ----------
@@ -494,7 +641,12 @@
     $("next").addEventListener("click", () => setHole(S.hole + 1, true));
     $("autoBtn").addEventListener("click", () => { S.auto = !S.auto; if (S.auto && S.me) autoPickHole(); render(); });
     $("resetTarget").addEventListener("click", () => { S.target = null; render(); });
-    $("holeSvg").addEventListener("click", onMapTap);
+    $("gpsPosBtn").addEventListener("click", () => { S.pos = null; S.target = null; render(); });
+    const svg = $("holeSvg");
+    svg.addEventListener("pointerdown", onPointerDown);
+    svg.addEventListener("pointermove", onPointerMove);
+    svg.addEventListener("pointerup", onPointerUp);
+    svg.addEventListener("pointercancel", () => { drag = null; });
     $("satBtn").addEventListener("click", () => { S.sat = !S.sat; savePref("sat", S.sat); render(); });
     renderClubs();
     await loadCourse();
