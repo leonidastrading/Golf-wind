@@ -35,6 +35,7 @@
     me: null, // {lat, lon, acc}
     target: null, // custom [lat, lon] or null => auto layup target / green
     pos: null, // position placed by hand on the map, overrides GPS
+    rangefinder: null, // yards typed in from a rangefinder; overrides the computed distance
     wx: null,
     clubs: loadClubs(),
     sat: loadPref("sat", true),
@@ -249,7 +250,7 @@
   function setHole(i, manual) {
     const n = S.course.holes.length;
     i = ((i % n) + n) % n;
-    if (i !== S.hole) { S.target = null; S.pos = null; }
+    if (i !== S.hole) { S.target = null; S.pos = null; S.rangefinder = null; }
     S.hole = i;
     if (manual) S.auto = false;
     render();
@@ -397,11 +398,17 @@
     const me = playerPos(h);
     const tgt = S.target || autoTarget(h, me);
     const tgtIsPin = tgt === h.pin;
-    const tgtYds = distM(me, tgt) * YD;
+    const gpsYds = distM(me, tgt) * YD;
+    const tgtYds = S.rangefinder != null ? S.rangefinder : gpsYds;
     const shotBrg = bearing(me, tgt);
 
-    $("targetLabel").textContent = tgtIsPin ? "To green center" : "To target";
-    $("distCenter").textContent = Math.round(tgtYds);
+    const rf = S.rangefinder != null;
+    $("targetLabel").textContent = rf ? "Rangefinder yds" : tgtIsPin ? "To green center / target" : "To target";
+    const di = $("distCenter");
+    if (document.activeElement !== di) di.value = Math.round(tgtYds);
+    di.classList.toggle("rf", rf);
+    $("rfClear").classList.toggle("hidden", !rf);
+    $("rfHint").textContent = rf ? `GPS says ${Math.round(gpsYds)}` : "Tap number to enter rangefinder yds";
     const gd = greenDepth(me, h);
     $("distFront").textContent = Math.max(0, Math.round(gd.front));
     $("distMid").textContent = Math.round(distM(me, h.pin) * YD);
@@ -638,11 +645,12 @@
     if (drag.what === "tap") return;
     const ll = svgToLatLon(svgPoint(ev));
     if (drag.what === "me") S.pos = ll; else S.target = ll;
+    S.rangefinder = null;
     scheduleRender();
   }
   function onPointerUp(ev) {
     if (!drag || ev.pointerId !== drag.id) return;
-    if (!drag.moved && drag.what === "tap") S.target = svgToLatLon(svgPoint(ev));
+    if (!drag.moved && drag.what === "tap") { S.target = svgToLatLon(svgPoint(ev)); S.rangefinder = null; }
     drag = null;
     render();
   }
@@ -658,7 +666,19 @@
     $("prev").addEventListener("click", () => setHole(S.hole - 1, true));
     $("next").addEventListener("click", () => setHole(S.hole + 1, true));
     $("autoBtn").addEventListener("click", () => { S.auto = !S.auto; if (S.auto && S.me) autoPickHole(); render(); });
-    $("resetTarget").addEventListener("click", () => { S.target = null; render(); });
+    $("resetTarget").addEventListener("click", () => { S.target = null; S.rangefinder = null; render(); });
+    // Rangefinder override: type a yardage into the big number.
+    const di = $("distCenter");
+    di.addEventListener("focus", () => di.select());
+    di.addEventListener("input", () => {
+      di.value = di.value.replace(/\D/g, "").slice(0, 3);
+      const n = parseInt(di.value, 10);
+      S.rangefinder = n > 0 ? n : null;
+      render();
+    });
+    di.addEventListener("keydown", (e) => { if (e.key === "Enter") di.blur(); });
+    di.addEventListener("blur", () => render());
+    $("rfClear").addEventListener("click", () => { S.rangefinder = null; render(); });
     $("gpsPosBtn").addEventListener("click", () => { S.pos = null; S.target = null; render(); });
     const svg = $("holeSvg");
     svg.addEventListener("pointerdown", onPointerDown);

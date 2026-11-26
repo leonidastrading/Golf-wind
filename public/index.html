@@ -29,8 +29,9 @@
   <main>
     <section class="card distance">
       <div class="dist-main">
-        <div class="label" id="targetLabel">To green center</div>
-        <div class="big"><span id="distCenter">–</span><small>yds</small></div>
+        <div class="label" id="targetLabel">To green center / target</div>
+        <div class="big"><input id="distCenter" class="dist-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" aria-label="Distance to target in yards — tap to enter a rangefinder yardage" /><small>yds</small></div>
+        <div class="rf-row"><span class="rf-hint" id="rfHint">Tap number to enter rangefinder yds</span><button id="rfClear" class="pill hidden">✕ Use GPS yds</button></div>
         <div class="fb"><span>Green</span><span>F <b id="distFront">–</b></span><span>C <b id="distMid">–</b></span><span>B <b id="distBack">–</b></span></div>
       </div>
       <div class="plays">

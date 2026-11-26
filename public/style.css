@@ -125,3 +125,12 @@ footer { display: grid; gap: 4px; font-size: 11px; color: var(--muted); text-ali
   .map-wrap { grid-template-columns: 1fr 96px; }
   .hz-num { font-size: 22px; }
 }
+
+/* rangefinder-editable distance */
+.dist-input { width: 3.1ch; font: inherit; color: var(--text); background: transparent; border: 0;
+  border-bottom: 2px dashed var(--line); padding: 0; border-radius: 0; outline: none; }
+.dist-input:focus { border-bottom-color: var(--accent); }
+.dist-input.rf { color: var(--accent); border-bottom-style: solid; border-bottom-color: var(--accent); }
+.rf-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; }
+.rf-hint { font-size: 11px; color: var(--muted); }
+.rf-row .pill { padding: 3px 9px; font-size: 12px; }
