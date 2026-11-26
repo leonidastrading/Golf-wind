@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "",
+  "outputDirectory": "public",
+  "cleanUrls": true,
+  "headers": [
+    { "source": "/course.json", "headers": [{ "key": "Cache-Control", "value": "public, max-age=86400" }] }
+  ]
+}

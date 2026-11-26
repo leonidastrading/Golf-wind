@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f2a1d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Milham Wind Caddie</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="top">
+    <button id="prev" class="nav" aria-label="Previous hole">‹</button>
+    <div class="hole-title">
+      <div class="course">Milham Park Golf Club</div>
+      <div class="hole"><span id="holeNum">Hole 1</span> · Par <span id="holePar">5</span> · <span id="holeYds">–</span> yds</div>
+    </div>
+    <button id="next" class="nav" aria-label="Next hole">›</button>
+  </header>
+
+  <div id="gpsBar" class="gps-bar">
+    <span id="gpsStatus">Locating…</span>
+    <button id="autoBtn" class="pill on">Auto hole: GPS</button>
+  </div>
+
+  <main>
+    <section class="card distance">
+      <div class="dist-main">
+        <div class="label" id="targetLabel">To green center</div>
+        <div class="big"><span id="distCenter">–</span><small>yds</small></div>
+        <div class="fb"><span>Front <b id="distFront">–</b></span><span>Back <b id="distBack">–</b></span></div>
+      </div>
+      <div class="plays">
+        <div class="label">Plays like</div>
+        <div class="big accent"><span id="playsLike">–</span><small>yds</small></div>
+        <div class="pct" id="pctTotal">–</div>
+        <div class="club" id="clubSuggest"></div>
+      </div>
+    </section>
+
+    <section class="card wind">
+      <div class="wind-dial">
+        <svg viewBox="-60 -70 120 130" aria-label="Wind relative to your shot">
+          <circle r="54" class="dial-ring" />
+          <text y="-59" class="dial-target">▲ TARGET</text>
+          <line x1="0" y1="34" x2="0" y2="-30" class="shot-line" />
+          <g id="windArrow">
+            <line x1="0" y1="34" x2="0" y2="-28" class="wind-line" />
+            <polygon points="0,-42 -11,-24 11,-24" class="wind-head" />
+          </g>
+        </svg>
+        <div class="wind-caption" id="windRel">–</div>
+      </div>
+      <div class="wind-stats">
+        <div class="stat"><span class="k">Wind</span><span class="v" id="wSpeed">–</span></div>
+        <div class="stat"><span class="k">Gusts</span><span class="v" id="wGust">–</span></div>
+        <div class="stat"><span class="k">From</span><span class="v" id="wDir">–</span></div>
+        <div class="stat"><span class="k">Temp</span><span class="v" id="wTemp">–</span></div>
+        <div class="stat"><span class="k">Humidity</span><span class="v" id="wHum">–</span></div>
+        <div class="stat"><span class="k">Pressure</span><span class="v" id="wPres">–</span></div>
+      </div>
+    </section>
+
+    <section class="card breakdown">
+      <h2>Yardage adjustment</h2>
+      <table>
+        <tbody>
+          <tr><td>Head / tail wind <span class="sub" id="bWindTxt"></span></td><td id="bWind">–</td></tr>
+          <tr><td>Air density <span class="sub">temp, humidity, pressure</span></td><td id="bAir">–</td></tr>
+          <tr class="total"><td>Total</td><td id="bTotal">–</td></tr>
+        </tbody>
+      </table>
+      <div class="aim" id="aimTxt">–</div>
+    </section>
+
+    <section class="card map">
+      <div class="map-head">
+        <h2>Hole view</h2>
+        <div class="map-btns"><button id="satBtn" class="pill">Satellite</button> <button id="resetTarget" class="pill">Target: green</button></div>
+      </div>
+      <svg id="holeSvg" class="hole-svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <p class="hint">Tap the hole map to set a layup target. Map is rotated tee → green.</p>
+    </section>
+
+    <section class="card">
+      <details>
+        <summary>My club distances</summary>
+        <p class="hint">Your normal carry on a calm 70°F day. Saved on this device.</p>
+        <div id="clubs" class="clubs"></div>
+      </details>
+    </section>
+
+    <footer>
+      <span id="updated">Weather: loading…</span>
+      <span>Weather: Open-Meteo · Course map © OpenStreetMap contributors · Imagery © Esri</span>
+    </footer>
+  </main>
+
+  <script src="/app.js"></script>
+</body>
+</html>
