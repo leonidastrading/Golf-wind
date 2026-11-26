@@ -52,7 +52,10 @@
         </div>
       </div>
       <div class="map-wrap">
-        <svg id="holeSvg" class="hole-svg" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="svg-box">
+          <svg id="holeSvg" class="hole-svg" preserveAspectRatio="xMidYMid meet"></svg>
+          <canvas id="windFx" class="wind-fx" aria-hidden="true"></canvas>
+        </div>
         <div id="hazards" class="hazards"></div>
       </div>
       <p class="hint">Drag the blue ball to place yourself anywhere on the hole. Drag the ring (or tap) to move your target.</p>

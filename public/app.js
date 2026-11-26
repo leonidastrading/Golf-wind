@@ -560,6 +560,7 @@
     // wind arrow in map corner
     if (S.wx && S.wx.speed >= 1) {
       const rot = ((S.wx.dir + 180 - deg(b)) % 360 + 360) % 360;
+      windFx.set(rot, S.wx.speed, S.wx.gust);
       const ax = maxX - 28 * k, ay = minY + 34 * k;
       s += `<g transform="translate(${ax},${ay}) rotate(${rot}) scale(${k})">
         <circle r="22" fill="rgba(0,0,0,.45)"/>
@@ -567,8 +568,84 @@
         <polygon points="0,-17 -7,-6 7,-6" fill="#ffd24a"/></g>`;
       s += `<text class="lbl" text-anchor="middle" style="font-size:${12 * k}px;stroke-width:${3 * k}" x="${ax}" y="${ay + 38 * k}">${Math.round(S.wx.speed)} mph</text>`;
     }
+    if (!S.wx || S.wx.speed < 1) windFx.set(0, 0, 0);
     svg.innerHTML = s;
   }
+
+  // ---------- animated wind streaks over the hole map (only when wind > 10 mph) ----------
+  const WIND_FX_MIN_MPH = 10;
+  const windFx = (() => {
+    const cv = document.getElementById("windFx");
+    const ctx = cv.getContext("2d");
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let angle = 0, speed = 0, gust = 0, running = false, visible = true, parts = [], w = 0, h = 0, dpr = 1, t0 = 0;
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const r = cv.getBoundingClientRect();
+      w = r.width; h = r.height;
+      cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    function spawn(p, anywhere) {
+      p.x = Math.random() * w; p.y = Math.random() * h;
+      p.life = 0; p.max = 60 + Math.random() * 90; // frames
+      p.k = 0.75 + Math.random() * 0.5; // per-streak speed variation
+      if (!anywhere) p.life = 0;
+      return p;
+    }
+    function frame(ts) {
+      if (!running) return;
+      requestAnimationFrame(frame);
+      if (!visible || document.hidden) return;
+      const dt = Math.min(3, t0 ? (ts - t0) / 16.7 : 1); t0 = ts;
+      if (!w) resize();
+      ctx.clearRect(0, 0, w, h);
+      // direction of travel in screen space: 0° = up the hole
+      const ux = Math.sin(rad(angle)), uy = -Math.cos(rad(angle));
+      // gusty pulse between average wind and gusts
+      const pulse = speed + (Math.max(gust, speed) - speed) * (0.5 + 0.5 * Math.sin(ts / 900));
+      const base = 0.22 * pulse; // px per frame per mph-ish
+      ctx.lineCap = "round";
+      for (const p of parts) {
+        const v = base * p.k * dt;
+        p.x += ux * v; p.y += uy * v; p.life += dt;
+        if (p.life > p.max || p.x < -40 || p.x > w + 40 || p.y < -40 || p.y > h + 40) { spawn(p); continue; }
+        const fade = Math.min(1, p.life / 15, (p.max - p.life) / 15);
+        const len = 6 + base * p.k * 9;
+        ctx.strokeStyle = `rgba(235,245,255,${(0.45 * fade).toFixed(3)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p.x - ux * len, p.y - uy * len);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+      }
+    }
+    function start() {
+      if (running) return;
+      resize();
+      const n = Math.min(170, Math.round((w * h) / 2600 + speed * 2));
+      parts = Array.from({ length: n }, () => { const p = spawn({}); p.life = Math.random() * p.max; return p; });
+      running = true; t0 = 0;
+      cv.classList.add("on");
+      requestAnimationFrame(frame);
+    }
+    function stop() {
+      running = false;
+      cv.classList.remove("on");
+      ctx.clearRect(0, 0, w, h);
+    }
+    window.addEventListener("resize", () => { if (running) { resize(); } });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver((es) => { visible = es[0].isIntersecting; }).observe(cv);
+    }
+    return {
+      set(rot, mph, gustMph) {
+        angle = rot; speed = mph; gust = gustMph || mph;
+        if (!reduce && mph > WIND_FX_MIN_MPH) start(); else stop();
+      },
+    };
+  })();
 
   // Esri World Imagery tiles placed into the rotated SVG via an affine transform per tile.
   function satTiles(proj, minX, minY, maxX, maxY, origin) {
